@@ -1,0 +1,16 @@
+{
+  "model_config": {
+    "vocab_size": 8192,
+    "embedding_dim": 384,
+    "num_heads": 6,
+    "num_layers": 12,
+    "max_len": 512,
+    "dropout": 0.1
+  },
+  "end_of_text_id": 8191,
+  "parameters": 24440064,
+  "best_val_loss": 1.849306583404541,
+  "best_step": 18500,
+  "trained_steps": 20000,
+  "stop_reason": "reached MAX_STEPS"
+}
