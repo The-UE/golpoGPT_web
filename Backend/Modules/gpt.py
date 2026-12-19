@@ -2,8 +2,8 @@
 from typing import Optional
 import torch
 import torch.nn as nn
-from Modules.embeddings import EmbeddingLayer,PositionalEmbedding
-from Modules.transformer import TransformerBlock
+from embeddings import EmbeddingLayer,PositionalEmbedding
+from transformer import TransformerBlock
 
 
 class GPT(nn.Module):

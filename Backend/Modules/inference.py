@@ -1,329 +1,253 @@
-from pathlib import Path
-from typing import Any, Optional, Union
+"""
+Golpo GPT Inference Engine:
+-Loads the Trained GPT model
+-Loads the BPE tokenizer 
+-Generate Texts 
+-Exposes Tokens Probablities 
+
+"""
+
+#---------------IMPORTS-------------------
 import json
 import sys
 import time
+from pathlib import Path
 import torch
 
-# Ensure repository root is importable when running this file directly
-ROOT = Path(__file__).resolve().parent.parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+#-------------------CONFIGS-------------
+MODULES_DIR = Path(__file__).resolve().parent
+ROOT = MODULES_DIR.parent  # ROOT=/Backend
+for path_entry in (str(MODULES_DIR), str(ROOT)):
+    if path_entry not in sys.path:sys.path.insert(0, path_entry)
+        
 
-from Modules.gpt import GPT
-from Modules.tokenizer import BPETokenizer
+from gpt import GPT
+from tokenizer import BPETokenizer
 
-# Configs
-WEIGHTS = ROOT / "weights"
-CONFIG_PATH = WEIGHTS / "model_config.json"
-MODEL_PATH = WEIGHTS / "golpo_gpt_weights.pt"
-MERGES_PATH = WEIGHTS / "merged_rules.json"
-VOCAB_PATH = WEIGHTS / "vocab.json"
+WEIGHTS_DIR = ROOT / "weights"
+CONFIG_PATH = WEIGHTS_DIR / "model_config.json"
+MODEL_PATH = WEIGHTS_DIR / "golpo_gpt_weights.pt"
+MERGES_PATH = WEIGHTS_DIR / "merged_rules.json"
+VOCAB_PATH = WEIGHTS_DIR / "vocab.json"
 
+
+# Generation defaults
 MAX_NEW_TOKENS = 250
 TEMPERATURE = 0.8
 TOP_K = 50
 SEED = 42
 
-_UNSET = object()
+
+class InferenceEngine:
+
+    def __init__(self,config_path=CONFIG_PATH,model_path=MODEL_PATH,merges_path=MERGES_PATH,vocab_path=VOCAB_PATH,device=None):
+
+        #store file paths 
+        self.config_path=Path(config_path)
+        self.model_path=Path(model_path)
+        self.merges_path=Path(merges_path)
+        self.vocab_path=Path(vocab_path)
+
+        #Initialize device 
+        self.device=self._initialize_device(device)
+
+        #Validate Files
+        self._validate_paths()
+        
+        #load resources 
+        self._load_model_config()
+        self._load_tokenizer()
+        self._load_model()
 
 
-class inference_mode:
-    def __init__(
-        self,
-        config_path: Union[str, Path] = CONFIG_PATH,
-        model_path: Union[str, Path] = MODEL_PATH,
-        merges_path: Union[str, Path] = MERGES_PATH,
-        vocab_path: Union[str, Path] = VOCAB_PATH,
-        device: Optional[str] = None,
-    ):
-        self.config_path = Path(config_path)
-        self.model_path = Path(model_path)
-        self.merges_path = Path(merges_path)
-        self.vocab_path = Path(vocab_path)
+    """ ------------------------------Initialization Helpers------------------------------ """
+    @staticmethod
+    def _initialize_device(device):
+        if device is None: device="cuda" if torch.cuda.is_available() else "cpu"
+        return torch.device(device)
 
-        for path in [self.config_path, self.model_path, self.merges_path, self.vocab_path]:
-            if not path.exists():
-                raise FileNotFoundError(f"{path} not found!")
+    
+    #Validate paths 
+    def _validate_paths(self):
+        required_paths=[self.config_path,self.model_path,self.merges_path,self.vocab_path]
+        for path in required_paths:
+            if not path.exists(): raise FileNotFoundError(f"{path} not found!")
+    
 
-        if device is None:
-            self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        else:
-            self.device = torch.device(device)
+    #Load model Configuration 
+    def _load_model_config(self):
+        with open(self.config_path,"r",encoding="utf-8") as file:
+             self.model_info=json.load(file)
 
-        # Load config
-        with open(self.config_path, "r", encoding="utf-8") as f:
-            self.model_info = json.load(f)
-        self.model_config = dict(self.model_info["model_config"])
-        self.end_of_text_id = self.model_info["end_of_text_id"]
+        self.model_config=dict(self.model_info["model_config"])
+        self.end_of_text_id=self.model_info["end_of_text_id"]
 
-        # Load tokenizer
-        self.tokenizer = BPETokenizer()
-        self.vocab, self.merges = self.tokenizer.load_tokenizer(str(self.merges_path))
-        assert len(self.vocab) == self.model_config["vocab_size"], "vocab size does not match model_config.json"
-        assert self.tokenizer.EOT_id == self.end_of_text_id, "<|endoftext|> id does not match model_config.json"
+    
 
-        # Map max_len -> context_len to match GPT.__init__
-        gpt_kwargs = dict(self.model_config)
-        if "max_len" in gpt_kwargs and "context_len" not in gpt_kwargs:
-            gpt_kwargs["context_len"] = gpt_kwargs.pop("max_len")
+    #load Tokenizer 
+    def _load_tokenizer(self):
+        self.tokenizer=BPETokenizer()
+        self.vocab,self.merges=self.tokenizer.load_tokenizer(str(self.merges_path))
 
-        # Load model
-        self.model = GPT(**gpt_kwargs).to(self.device)
-        state_dict = torch.load(self.model_path, map_location=self.device, weights_only=True)
+        assert(len(self.vocab)==self.model_config["vocab_size"]),"Vocab size does not match model_config.json"
+        assert(self.tokenizer.EOT_id==self.end_of_text_id),"<|endoftext|> ID does not match model_config.json"
+
+    
+    #Load GPT model
+    def _load_model(self):
+        gpt_kwargs=dict(self.model_config)
+
+        self.model=GPT(**gpt_kwargs).to(self.device)
+
+        state_dict=torch.load(self.model_path,map_location=self.device,weights_only=True)
         self.model.load_state_dict(state_dict)
         self.model.eval()
 
-        self.vocab_size = self.model.vocab_size
-        self.context_len = self.model.context_len
+        self.vocab_size=self.model.vocab_size
+        self.context_len=self.model.context_len
 
-    def _set_seed(self, seed: Optional[int]) -> None:
-        if seed is not None:
-            torch.manual_seed(seed)
-            if self.device.type == "cuda":
-                torch.cuda.manual_seed_all(seed)
 
+    #Generation Utilities 
+    def _set_seed(self,seed):
+        if seed is None: return
+        torch.manual_seed(seed)
+
+        if self.device.type=="cuda": torch.cuda.manual_seed_all(seed)
+
+
+    def _effective_top_k(self,top_k):
+
+        if top_k is None or int(top_k)<=0: return None 
+        return min(int(top_k),self.vocab_size)  # limits the topK<=Vocab size
+    
+    
+    
+    # Building Promt, encoding and decoding 
     @staticmethod
-    def build_prompt(topic=None, theme=None, style=None, story_start=""):
+    def build_prompt(topic=None,theme=None,style=None,story_start="",):
+        
         if topic is not None or theme is not None or style is not None:
-            header = f"Topic: {topic or ''} | Theme: {theme or ''} | Style: {style or ''}\n"
-        else:
-            header = ""
-        return f"{header}Story:{story_start}"
+            header=(
+                f"Topic: {topic or ''} | "
+                f"Theme: {theme or ''} | "
+                f"Style: {style or ''}\n"
+            )
+        
+        else: header=""
+        if story_start: return f"{header}Story: {story_start.lstrip()}"
+            
+        return f"{header}Story:"
 
-    def encode(self, text: str) -> torch.Tensor:
-        token_ids = self.tokenizer.encode(text)
-        if not token_ids:
-            raise ValueError("Prompt produced zero tokens.")
-        return torch.tensor([token_ids], dtype=torch.long, device=self.device)
+    
 
-    def decode(self, token_ids: Union[torch.Tensor, list[int]], skip_eos: bool = True) -> str:
+
+    def encode(self,text):
+        
+        token_ids=self.tokenizer.encode(text)
+        if not token_ids: raise ValueError("Promt Produced zero tokens.")
+
+        return torch.tensor([token_ids],dtype=torch.long,device=self.device) #returns tensor 
+    
+
+
+    def decode(self, token_ids, skip_eos=True):
+
         if isinstance(token_ids, torch.Tensor):
-            ids = token_ids.squeeze(0).tolist() if token_ids.ndim == 2 else token_ids.tolist()
-        else:
-            ids = list(token_ids)
+
+            if token_ids.ndim == 0: ids = [token_ids.item()]
+            elif token_ids.ndim == 2: ids = token_ids.squeeze(0).tolist()
+            else: ids = token_ids.tolist()
+             
+        else: ids = list(token_ids)
+        # filter end of texts  
         if skip_eos and self.end_of_text_id is not None:
-            ids = [tid for tid in ids if tid != self.end_of_text_id]
+            filtered_ids = []
+            for token_id in ids:
+                if token_id != self.end_of_text_id: filtered_ids.append(token_id)
+             
+            ids = filtered_ids
+
         return self.tokenizer.decode(ids)
 
+
     @torch.inference_mode()
-    def generate(
-        self,
-        prompt: Optional[str] = None,
-        topic: Optional[str] = None,
-        theme: Optional[str] = None,
-        style: Optional[str] = None,
-        story_start: str = "",
-        max_new_tokens: int = MAX_NEW_TOKENS,
-        temperature: float = TEMPERATURE,
-        top_k: Optional[int] = TOP_K,
-        seed: Optional[int] = None,
-        stop_on_eos: bool = True,
-        return_tokens: bool = False,
-    ) -> Union[str, torch.Tensor]:
+    def generate_text(self, prompt=None, topic=None, theme=None, style=None, story_start="",
+                    max_new_tokens=MAX_NEW_TOKENS, temperature=TEMPERATURE, top_k=TOP_K,
+                    seed=None, stop_on_eos=True, return_token_probs=False):
+        """
+        Generate text one token at a time (autoregressive).
+
+        Returns:
+            generated_text                  if return_token_probs is False
+            (generated_text, token_log)     if return_token_probs is True
+
+        token_log has one entry per generation step, holding the top-k candidate
+        tokens and their probabilities (used to plot a histogram per step).
+        """
         self.model.eval()
         self._set_seed(seed)
 
+        # ----Prompt -> token ids ----
         if prompt is None:
-            prompt = self.build_prompt(
-                topic=topic,
-                theme=theme,
-                style=style,
-                story_start=story_start,
-            )
+            prompt = self.build_prompt(topic=topic, theme=theme, style=style, story_start=story_start)
+        generated_ids = self.encode(prompt)  # shape (1, seq_len)
 
-        token_ids = self.encode(prompt)
-        safe_temperature = max(float(temperature), 1e-8)
-        effective_top_k = (
-            min(int(top_k), self.vocab_size)
-            if top_k is not None and int(top_k) > 0
-            else None
-        )
+        # ----Sampling config ----
+        temperature = float(temperature)
+        top_k = self._effective_top_k(top_k)  # None means "use the full vocab"
+        token_log = []
 
-        for _ in range(max_new_tokens):
-            context = token_ids[:, -self.context_len:]   # crop to context size
-            logits, _ = self.model(context)
-            logits = logits[:, -1, :].float() / safe_temperature   # only the last position predicts the next token
+        # ----Autoregressive loop ----
+        for step in range(max_new_tokens):
 
-            if effective_top_k is not None:
-                top_values, _ = torch.topk(logits, effective_top_k)
-                logits[logits < top_values[:, [-1]]] = float("-inf")
+            # Model only sees the last `context_len` tokens
+            context_ids = generated_ids[:, -self.context_len:]
 
-            probs = torch.softmax(logits, dim=-1)
-            next_token = torch.multinomial(probs, num_samples=1)   # (B, 1)
+            # Forward pass; keep only the logits for the next-token position
+            logits, _ = self.model(context_ids)
+            next_token_logits = logits[:, -1, :].float()  # (1, vocab_size)
 
-            if stop_on_eos and self.end_of_text_id is not None and next_token.item() == self.end_of_text_id:
-                break
+            # Temperature scaling (skipped for greedy decoding, temperature = 0)
+            if temperature > 0:  next_token_logits = next_token_logits / temperature
+               
 
-            token_ids = torch.cat([token_ids, next_token], dim=1)
+            # Crop to the top-k candidates, sorted from most to least likely
+            vocab_size = next_token_logits.size(-1)
+            k = vocab_size if top_k is None else min(top_k, vocab_size)
+            top_k_logits, top_k_ids = torch.topk(next_token_logits, k, dim=-1)  # both (1, k)
 
-        if return_tokens:
-            return token_ids
-        return self.decode(token_ids)
+            # Softmax over only the k kept logits -> probabilities sum to 1
+            top_k_probs = torch.softmax(top_k_logits, dim=-1)  # (1, k)
 
-    # MODIFIED FOR WEB APP:
-    # Exposes step-by-step next-token probabilities, post-top-k renormalized
-    # sampling probabilities, candidate eligibility, and the exact sampled token
-    # for the web application's live probability histogram without altering
-    # training or original CLI/notebook generation behavior.
-    @torch.inference_mode()
-    def generate_with_probabilities(
-        self,
-        token_ids: Union[torch.Tensor, str],
-        max_new_tokens: int = MAX_NEW_TOKENS,
-        temperature: float = TEMPERATURE,
-        top_k: Optional[int] = TOP_K,
-        eos_token_id: Any = _UNSET,
-        top_n_candidates: int = 50,
-        seed: Optional[int] = None,
-    ):
-        if isinstance(token_ids, str):
-            token_ids = self.encode(token_ids)
-        else:
-            token_ids = token_ids.to(device=self.device, dtype=torch.long)
+            # Choose a position inside the k candidates
+            if temperature <= 0: chosen_index = top_k_probs.argmax(dim=-1, keepdim=True)         # greedy: best candidate    
+            else:  chosen_index = torch.multinomial(top_k_probs, num_samples=1)    # sample
+               
 
-        if token_ids.ndim != 2 or token_ids.size(0) != 1 or token_ids.size(1) == 0:
-            raise ValueError("token_ids must have shape (1, seq_len) with seq_len >= 1")
+            # Map the position back to the real vocab id
+            next_token = top_k_ids.gather(-1, chosen_index)  # (1, 1)
+            next_token_id = next_token.item()
+            chosen_index_int = chosen_index.item()
 
-        if eos_token_id is _UNSET:
-            eos_token_id = self.end_of_text_id
+            # Log this step (before the EOS check, so the stopping step is kept too)
+            if return_token_probs:
+                token_log.append({
+                    "step": step,
+                    "text_so_far": self.decode(generated_ids, skip_eos=False),   # text before this prediction
+                    "chosen_token_id": next_token_id,
+                    "chosen_token_text": self.decode([next_token_id], skip_eos=False),
+                    "chosen_token_prob":top_k_probs[0][chosen_index_int],
+                    "chosen_index": chosen_index_int,                            # which bar to highlight
+                    "top_k_token_ids": top_k_ids[0].tolist(),
+                    "top_k_token_texts": [self.decode([i], skip_eos=False) for i in candidate_ids],  # bar labels
+                    "top_k_probs": top_k_probs[0].cpu(),                         # bar heights
+                })
 
-        self.model.eval()
-        self._set_seed(seed)
+            # Stop at the end-of-text token
+            if stop_on_eos and self.end_of_text_id is not None and next_token_id == self.end_of_text_id: break
+               
+            # Append the chosen token and continue
+            generated_ids = torch.cat([generated_ids, next_token], dim=1)
 
-        safe_temperature = max(float(temperature), 1e-8)
-        effective_top_k = (
-            min(int(top_k), self.vocab_size)
-            if top_k is not None and int(top_k) > 0
-            else None
-        )
-        top_n = min(max(int(top_n_candidates), 1), self.vocab_size)
-
-        for step in range(1, max_new_tokens + 1):
-            context = token_ids[:, -self.context_len:]  # crop to model context window
-            logits, _ = self.model(context)
-            last_logits = logits[0, -1, :].float()
-            scaled_logits = last_logits / safe_temperature
-
-            # Temperature-adjusted raw probabilities across the full vocabulary
-            raw_probs = torch.softmax(scaled_logits, dim=-1)
-
-            if effective_top_k is not None:
-                _, top_k_indices = torch.topk(scaled_logits, effective_top_k)
-                eligible_mask = torch.zeros_like(scaled_logits, dtype=torch.bool)
-                eligible_mask.scatter_(0, top_k_indices, True)
-                filtered_logits = scaled_logits.masked_fill(~eligible_mask, float("-inf"))
-                sampling_probs = torch.softmax(filtered_logits, dim=-1)
-            else:
-                eligible_mask = torch.ones_like(scaled_logits, dtype=torch.bool)
-                sampling_probs = raw_probs
-
-            next_token = torch.multinomial(sampling_probs, num_samples=1)
-
-            # MODIFIED FOR WEB APP: gather everything the UI needs into ONE tensor and
-            # perform a single device->host transfer per step (instead of many .item() /
-            # .tolist() syncs). Token ids (< 2**24) are exactly representable as float32.
-            display_probs, display_indices = torch.topk(raw_probs, top_n)
-            selected_raw_t = raw_probs[next_token]
-            packed = torch.cat(
-                [
-                    display_probs,
-                    sampling_probs[display_indices],
-                    eligible_mask[display_indices].float(),
-                    display_indices.float(),
-                    selected_raw_t,
-                    sampling_probs[next_token],
-                    next_token.float(),
-                    eligible_mask[next_token].float(),
-                    (raw_probs > selected_raw_t).sum().view(1).float(),
-                ]
-            ).tolist()
-            cand_raw = packed[0:top_n]
-            cand_samp = packed[top_n : 2 * top_n]
-            cand_elig = [v > 0.5 for v in packed[2 * top_n : 3 * top_n]]
-            cand_ids = [int(v) for v in packed[3 * top_n : 4 * top_n]]
-            (
-                selected_raw_p,
-                selected_samp_p,
-                selected_id_f,
-                selected_elig_f,
-                selected_rank_f,
-            ) = packed[4 * top_n :]
-            selected_id = int(selected_id_f)
-
-            candidates = [
-                {
-                    "token_id": tid,
-                    "rank": rank,
-                    "probability": raw_p,
-                    "sampling_probability": samp_p,
-                    "eligible": elig,
-                    "is_selected": tid == selected_id,
-                    "in_top_n": True,
-                }
-                for rank, (tid, raw_p, samp_p, elig) in enumerate(
-                    zip(cand_ids, cand_raw, cand_samp, cand_elig), start=1
-                )
-            ]
-
-            if selected_id not in cand_ids:
-                selected_elig = selected_elig_f > 0.5
-                selected_rank = int(selected_rank_f) + 1
-                candidates.append(
-                    {
-                        "token_id": selected_id,
-                        "rank": selected_rank,
-                        "probability": selected_raw_p,
-                        "sampling_probability": selected_samp_p,
-                        "eligible": selected_elig,
-                        "is_selected": True,
-                        "in_top_n": False,
-                    }
-                )
-
-            token_ids = torch.cat([token_ids, next_token.view(1, 1)], dim=1)
-            is_eos = eos_token_id is not None and selected_id == eos_token_id
-
-            yield {
-                "step": step,
-                "selected_token_id": selected_id,
-                "selected_probability": selected_raw_p,
-                "selected_sampling_probability": selected_samp_p,
-                "is_eos": is_eos,
-                "context_length_used": int(context.size(1)),
-                "candidates": candidates,
-            }
-
-            if is_eos:
-                break
-
-
-if __name__ == "__main__":
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
-
-    engine = inference_mode()
-    print(f"Loaded GolpoGPT on {engine.device} (vocab={engine.vocab_size}, context={engine.context_len})")
-
-    prompt = engine.build_prompt(
-        topic="Friendship",
-        theme="Courage",
-        style="Fairy Tale",
-        story_start="",
-    )
-
-    t0 = time.perf_counter()
-    token_ids = engine.generate(
-        prompt=prompt,
-        max_new_tokens=MAX_NEW_TOKENS,
-        temperature=TEMPERATURE,
-        top_k=TOP_K,
-        seed=SEED,
-        return_tokens=True,
-    )
-    elapsed = time.perf_counter() - t0
-
-    prompt_len = engine.encode(prompt).size(1)
-    generated_count = token_ids.size(1) - prompt_len
-    print(f"\nGenerated {generated_count} tokens in {elapsed:.2f}s ({generated_count / max(elapsed, 1e-6):.1f} tok/s)\n")
-    print(engine.decode(token_ids))
+        generated_text = self.decode(generated_ids)
+        return (generated_text, token_log) if return_token_probs else generated_text

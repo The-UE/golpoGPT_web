@@ -1,6 +1,6 @@
 import torch
 import torch.nn as nn
-from Modules.multi_head_attention import MultiHeadAttention
+from multi_head_attention import MultiHeadAttention
 
 
 class FeedForward(nn.Module):
