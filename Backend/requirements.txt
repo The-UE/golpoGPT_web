@@ -1,0 +1,12 @@
+# CPU-only PyTorch is installed in Backend/Dockerfile from the PyTorch CPU wheel index
+# (https://download.pytorch.org/whl/cpu) so Docker builds stay small
+
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+pydantic>=2.10.0
+SQLAlchemy>=2.0.0
+PyJWT>=2.10.0
+pwdlib[argon2]>=0.2.0
+python-dotenv>=1.0.0
+python-multipart>=0.0.18
+numpy>=2.0.0
