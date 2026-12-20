@@ -1,11 +1,3 @@
-"""
-Golpo GPT Inference Engine:
--Loads the Trained GPT model
--Loads the BPE tokenizer 
--Generate Texts 
--Exposes Tokens Probablities 
-
-"""
 
 #---------------IMPORTS-------------------
 import json
@@ -174,16 +166,7 @@ class InferenceEngine:
     def generate_text(self, prompt=None, topic=None, theme=None, style=None, story_start="",
                     max_new_tokens=MAX_NEW_TOKENS, temperature=TEMPERATURE, top_k=TOP_K,
                     seed=None, stop_on_eos=True, return_token_probs=False):
-        """
-        Generate text one token at a time (autoregressive).
 
-        Returns:
-            generated_text                  if return_token_probs is False
-            (generated_text, token_log)     if return_token_probs is True
-
-        token_log has one entry per generation step, holding the top-k candidate
-        tokens and their probabilities (used to plot a histogram per step).
-        """
         self.model.eval()
         self._set_seed(seed)
 
@@ -231,6 +214,7 @@ class InferenceEngine:
 
             # Log this step (before the EOS check, so the stopping step is kept too)
             if return_token_probs:
+                top_k_list=top_k_ids[0].tolist()
                 token_log.append({
                     "step": step,
                     "text_so_far": self.decode(generated_ids, skip_eos=False),   # text before this prediction
@@ -238,8 +222,8 @@ class InferenceEngine:
                     "chosen_token_text": self.decode([next_token_id], skip_eos=False),
                     "chosen_token_prob":top_k_probs[0][chosen_index_int],
                     "chosen_index": chosen_index_int,                            # which bar to highlight
-                    "top_k_token_ids": top_k_ids[0].tolist(),
-                    "top_k_token_texts": [self.decode([i], skip_eos=False) for i in candidate_ids],  # bar labels
+                    "top_k_token_ids": top_k_list,
+                    "top_k_token_texts": [self.decode([i], skip_eos=False) for i in top_k_list ],  # bar labels
                     "top_k_probs": top_k_probs[0].cpu(),                         # bar heights
                 })
 
