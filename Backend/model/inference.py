@@ -17,10 +17,10 @@ from gpt import GPT
 from tokenizer import BPETokenizer
 
 WEIGHTS_DIR = ROOT / "weights"
-CONFIG_PATH = WEIGHTS_DIR / "model_config.json"
-MODEL_PATH = WEIGHTS_DIR / "golpo_gpt_weights.pt"
-MERGES_PATH = WEIGHTS_DIR / "merged_rules.json"
-VOCAB_PATH = WEIGHTS_DIR / "vocab.json"
+MODEL_CONFIG_PATH = WEIGHTS_DIR / "model_config.json"
+MODEL_WEIGHTS_PATH = WEIGHTS_DIR / "golpo_gpt_weights.pt"
+TOKEN_MERGES_PATH = WEIGHTS_DIR / "merged_rules.json"
+MODEL_VOCAB_PATH = WEIGHTS_DIR / "vocab.json"
 
 
 # Generation defaults
@@ -32,13 +32,13 @@ SEED = 42
 
 class InferenceEngine:
 
-    def __init__(self,config_path=CONFIG_PATH,model_path=MODEL_PATH,merges_path=MERGES_PATH,vocab_path=VOCAB_PATH,device=None):
+    def __init__(self,model_config_path=MODEL_CONFIG_PATH,model_weights_path=MODEL_WEIGHTS_PATH,token_merges_path=TOKEN_MERGES_PATH,model_vocab_path=MODEL_VOCAB_PATH,device=None):
 
         #store file paths 
-        self.config_path=Path(config_path)
-        self.model_path=Path(model_path)
-        self.merges_path=Path(merges_path)
-        self.vocab_path=Path(vocab_path)
+        self.config_path=Path(model_config_path)
+        self.model_path=Path(model_weights_path)
+        self.merges_path=Path(token_merges_path)
+        self.vocab_path=Path(model_vocab_path)
 
         #Initialize device 
         self.device=self._initialize_device(device)
@@ -203,28 +203,37 @@ class InferenceEngine:
             top_k_probs = torch.softmax(top_k_logits, dim=-1)  # (1, k)
 
             # Choose a position inside the k candidates
-            if temperature <= 0: chosen_index = top_k_probs.argmax(dim=-1, keepdim=True)         # greedy: best candidate    
-            else:  chosen_index = torch.multinomial(top_k_probs, num_samples=1)    # sample
+            if temperature <= 0: chosen_top_k_index = top_k_probs.argmax(dim=-1, keepdim=True)         # greedy: best candidate    
+            else:  chosen_top_k_index = torch.multinomial(top_k_probs, num_samples=1)    # choosen tokens index
                
 
             # Map the position back to the real vocab id
-            next_token = top_k_ids.gather(-1, chosen_index)  # (1, 1)
+            next_token = top_k_ids.gather(-1, chosen_top_k_index)  # (-1=last dim, choosed_idx)
             next_token_id = next_token.item()
-            chosen_index_int = chosen_index.item()
-
+            chosen_top_k_index_int = chosen_top_k_index.item()
+ 
             # Log this step (before the EOS check, so the stopping step is kept too)
             if return_token_probs:
                 top_k_list=top_k_ids[0].tolist()
                 token_log.append({
                     "step": step,
-                    "text_so_far": self.decode(generated_ids, skip_eos=False),   # text before this prediction
-                    "chosen_token_id": next_token_id,
-                    "chosen_token_text": self.decode([next_token_id], skip_eos=False),
-                    "chosen_token_prob":top_k_probs[0][chosen_index_int],
-                    "chosen_index": chosen_index_int,                            # which bar to highlight
+
+                    # Text generated before selecting the next token
+                    "context_text": self.decode(generated_ids, skip_eos=False),
+
+                    # Selected token
+                    "selected_token_id": next_token_id,
+                    "selected_token_text": self.decode([next_token_id], skip_eos=False),
+                    "selected_token_probability": top_k_probs[0][chosen_top_k_index_int],
+                    "selected_token_rank": chosen_top_k_index_int,
+
+                    # Top-k candidate information
                     "top_k_token_ids": top_k_list,
-                    "top_k_token_texts": [self.decode([i], skip_eos=False) for i in top_k_list ],  # bar labels
-                    "top_k_probs": top_k_probs[0].cpu(),                         # bar heights
+                    "top_k_token_texts": [
+                        self.decode([token_id], skip_eos=False)
+                        for token_id in top_k_list
+                    ],
+                    "top_k_probabilities": top_k_probs[0].cpu(),
                 })
 
             # Stop at the end-of-text token
