@@ -2,7 +2,7 @@ import threading
 from typing import Any,Optional
 
 from app.core.logging_config import get_logger
-from app.services.model_loader import ModelLoader,model_loader
+from app.services.model_loader_service import ModelLoader,model_loader
 
 logger=get_logger(__name__)
 

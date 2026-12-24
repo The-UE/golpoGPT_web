@@ -86,7 +86,7 @@ class ModelLoader:
             "best_val_loss": engine.model_info.get("best_val_loss"),
             "trained_steps": engine.model_info.get("trained_steps"),
             "load_time_seconds": self._load_time_seconds,
-            "model_config": engine.model_config,
+            "architecture": engine.model_config,
         }
 
 

@@ -1,139 +1,51 @@
-import os 
-from contextlib import asynccontextmanager
-from pathlib import Path
-from typing import Optional
+from contextlib import asynccontextmanager 
 
-from fastapi import FastAPI,HTTPException
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
 
-from model.inference import InferenceEngine
+from app.api.routes import generation, model_info  
+from app.core.config import settings               
+from app.core.logging_config import get_logger, setup_logging
+from app.services.model_loader_service import model_loader
 
-
-
-
-
-DEFAULT_DATABASE_URL = "sqlite:////app/data/golpogpt.db"
-DATABASE_URL = os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
-
-# Default frontend addresses
-DEFAULT_CORS_ORIGINS = ( "http://localhost:8501," "http://127.0.0.1:8501")
-cors_origins = os.getenv("CORS_ORIGINS", DEFAULT_CORS_ORIGINS)
-cors_origins = cors_origins.split(",")
-
-CORS_ORIGINS = [] # Possible addr for frontends
-
-for origin in cors_origins:
-    origin = origin.strip()
-    if origin:CORS_ORIGINS.append(origin)
-        
-
-
-
-def _ensure_sqlite_dir(daatabase_url: str) ->Optional[str]:
-    if daatabase_url.startswith("sqlite:///"):
-        db_path=Path(daatabase_url.removeprefix("sqlite:///"))
-        db_path.parent.mkdir(parents=True,exist_ok=True)
-        return str(db_path)
-    
-    return None
+# Initialize structured logging once before anything else runs
+setup_logging()
+logger = get_logger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    app.state.db_path=_ensure_sqlite_dir(DATABASE_URL)
-    app.state.engine=None
-    app.state.model_error=None
+    """
+    FastAPI lifespan manager:
+      - Code BEFORE `yield` runs ONCE when Uvicorn starts the server
+      - Code AFTER `yield` runs ONCE when the server stops
+    """
+    logger.info("Starting %s v%s (%s)", settings.APP_NAME, settings.APP_VERSION, settings.ENVIRONMENT)
+    model_loader.load_engine() 
 
-    try: 
-        app.state.engine= InferenceEngine()
-    except Exception as exc:
-        app.state.model_error=str(exc)
-    
-    yield 
-    app.state.engine=None
+    yield  # FastAPI serves all HTTP requests while paused here
+
+    model_loader.unload_engine()  
+    logger.info("Shutting down %s", settings.APP_NAME)
 
 
-app=FastAPI(
-    title="GolpoGPT API ",
-    version="0.1.0",
-    description="Stater Fastapi backend for GolpoGPT Docker setup",
+# Create the FastAPI app using metadata from config.py
+app = FastAPI(
+    title=settings.APP_NAME,
+    version=settings.APP_VERSION,
+    description="GolpoGPT story generation & token probability visualization API.",
     lifespan=lifespan,
 )
 
-
+# Allow the Streamlit frontend (http://localhost:8501) to call this API from a browser
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=CORS_ORIGINS,
+    allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
-class GenerateRequest(BaseModel):
-    topic: Optional[str] = Field(default="a lost puppy", description="Story topic")
-    theme: Optional[str] = Field(default="friendship", description="Story theme")
-    style: Optional[str] = Field(default="gentle", description="Writing style")
-    story_start: str = Field(default="", description="Optional opening text")
-    max_new_tokens: int = Field(default=120, ge=1, le=512)
-    temperature: float = Field(default=0.8, ge=0.0, le=2.0)
-    top_k: int = Field(default=50, ge=0, le=8192)
-    seed: Optional[int] = Field(default=None)
-
-
-
-@app.get("/health")
-def health_check():
-    engine: Optional[InferenceEngine] = app.state.engine
-    return {
-        "status": "ok",
-        "model_loaded": engine is not None,
-        "device": str(engine.device) if engine else None,
-        "model_error": app.state.model_error,
-        "sqlite_dir_ready": bool(app.state.db_path and Path(app.state.db_path).parent.exists()),
-    }
-
-
-@app.get("/model/info")
-def model_info():
-    engine: Optional[InferenceEngine] = app.state.engine
-    if engine is None:
-        raise HTTPException(
-            status_code=503,
-            detail=f"Model not loaded: {app.state.model_error or 'unknown error'}",
-        )
-    return {
-        "device": str(engine.device),
-        "vocab_size": engine.vocab_size,
-        "context_len": engine.context_len,
-        "end_of_text_id": engine.end_of_text_id,
-        "parameters": engine.model_info.get("parameters"),
-        "model_config": engine.model_config,
-    }
-
-
-
-@app.post("/generate")
-def generate_story(request: GenerateRequest):
-    engine: Optional[InferenceEngine] = app.state.engine
-    if engine is None:
-        raise HTTPException(
-            status_code=503,
-            detail=f"Model not loaded: {app.state.model_error or 'unknown error'}",
-        )
-    try:
-        story = engine.generate_text(
-            topic=request.topic,
-            theme=request.theme,
-            style=request.style,
-            story_start=request.story_start,
-            max_new_tokens=request.max_new_tokens,
-            temperature=request.temperature,
-            top_k=request.top_k,
-            seed=request.seed,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    return {"story": story}
+app.include_router(model_info.router)
+app.include_router(generation.router)
