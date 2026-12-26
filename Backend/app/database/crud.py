@@ -91,14 +91,9 @@ def delete_conversation(db: Session, conversation_id: int, user_id: int) -> bool
 
 # ---------------- Message CRUD ----------------
 
-def create_message(
-    db: Session,
-    conversation_id: int,
-    role: str,
-    content: str,
-    generation_params: Optional[dict[str, Any]] = None,
-    token_probabilities: Optional[list[dict[str, Any]]] = None,
-) -> Message:  # save user/assistant message & bump parent chat updated_at
+def create_message(db: Session, conversation_id: int, role: str, content: str,
+                   generation_params: Optional[dict[str, Any]] = None,
+                   token_probabilities: Optional[list[dict[str, Any]]] = None) -> Message:  # save message & bump chat updated_at
     if role not in VALID_MESSAGE_ROLES:
         raise ValueError(f"Invalid role {role!r}. Must be one of {sorted(VALID_MESSAGE_ROLES)}.")
     if not content or not content.strip():

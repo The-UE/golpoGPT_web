@@ -15,20 +15,10 @@ class GenerationService:
         self._inference=inference
 
     
-    def generate_story(
-        self,
-        prompt: Optional[str] = None,          # Option A: user gives a complete raw prompt string
-        topic: Optional[str] = None,           # Option B: user gives story topic/theme/style fields
-        theme: Optional[str] = None,
-        style: Optional[str] = None,
-        story_start: str = "",                 # Optional opening sentence to continue from
-        max_new_tokens: Optional[int] = None,  # None = fall back to settings.DEFAULT_MAX_NEW_TOKENS
-        temperature: Optional[float] = None,   # None = fall back to settings.DEFAULT_TEMPERATURE
-        top_k: Optional[int] = None,           # None = fall back to settings.DEFAULT_TOP_K
-        seed: Optional[int] = None,            # Optional number to make random output repeatable
-        stop_on_eos: bool = True,              # Stop early if the model outputs <|endoftext|>
-        return_token_probs: bool = False,      # True = also return per-step top-k probabilities for charts
-    ) -> dict[str, Any]:
+    def generate_story(self, prompt: Optional[str] = None, topic: Optional[str] = None, theme: Optional[str] = None,
+                       style: Optional[str] = None, story_start: str = "", max_new_tokens: Optional[int] = None,
+                       temperature: Optional[float] = None, top_k: Optional[int] = None, seed: Optional[int] = None,
+                       stop_on_eos: bool = True, return_token_probs: bool = False) -> dict[str, Any]:
 
 
      
