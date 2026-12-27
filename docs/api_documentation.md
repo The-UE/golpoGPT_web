@@ -55,8 +55,8 @@ Returns loaded model metadata, training stats, and transformer architecture hype
 
 ## 2. Standalone Story Generation (`routes/generation.py`)
 
-### `POST /generate`
-Generates a story using GolpoGPT without persisting to a conversation. Accepts either a raw `prompt` **or** structured fields (`topic`, `theme`, `style`, `story_start`).
+### `POST /generate` *(Streaming NDJSON)*
+Streams generated tokens live as **newline-delimited JSON (`application/x-ndjson`)** with immediate cancellation on client disconnect or via `POST /generate/stop/{request_id}`. Accepts either a raw `prompt` **or** structured fields (`topic`, `theme`, `style`, `story_start`).
 
 #### Request Body (`GenerationRequest`)
 | Field | Type | Default | Constraints | Description |
@@ -71,41 +71,25 @@ Generates a story using GolpoGPT without persisting to a conversation. Accepts e
 | `top_k` | `int \| null` | `25` | `0..8192` | Top-k cutoff (`0` = full vocabulary) |
 | `seed` | `int \| null` | `null` | — | Optional RNG seed for deterministic output |
 | `stop_on_eos` | `bool` | `true` | — | Stop early on `<\|endoftext\|>` (`8191`) |
-| `return_token_probs` | `bool` | `false` | — | Return step-by-step top-k token probabilities |
+| `return_token_probs` | `bool` | `false` | — | Include per-step top-k token probabilities |
 
-#### Example Response (`200 OK` — `GenerationResponse`)
+#### Streamed NDJSON Events (`200 OK`, `X-Request-Id` header)
+1. **`start` (`StreamStartEvent`):** `{"type": "start", "request_id": "...", "prompt": "...", "prompt_tokens": 17, "parameters": {...}}`
+2. **`token` (`StreamTokenEvent`, repeated per token):** `{"type": "token", "text": " In", "is_eos": false, "token_probability": {...} | null}`
+3. **`done` (`StreamDoneEvent`):** `{"type": "done", "request_id": "...", "stopped": false, "generated_text": "...", "generated_tokens": 15, "generation_time_ms": 270.89, "tokens_per_second": 55.37, "parameters": {...}, "token_probabilities": [...] | null}`
+
+- **Errors:** `400 Bad Request` (blank prompt), `422 Unprocessable Entity` (validation failure), `503 Service Unavailable` (model not loaded).
+
+### `POST /generate/stop/{request_id}`
+Immediately signals an active generation stream to halt on the very next token.
+
+**Response (`200 OK` — `StopGenerationResponse`):**
 ```json
 {
-  "prompt": "Topic: a lost puppy | Theme: friendship | Style: gentle\nStory:",
-  "generated_text": "Topic: a lost puppy | Theme: friendship | Style: gentle\nStory: In a quiet little town...",
-  "prompt_tokens": 17,
-  "generated_tokens": 15,
-  "generation_time_ms": 270.89,
-  "tokens_per_second": 55.37,
-  "parameters": {
-    "max_new_tokens": 15,
-    "temperature": 0.7,
-    "top_k": 5,
-    "seed": 42,
-    "stop_on_eos": true,
-    "return_token_probs": true
-  },
-  "token_probabilities": [
-    {
-      "step": 0,
-      "context_text": "Topic: a lost puppy | Theme: friendship | Style: gentle\nStory:",
-      "selected_token_id": 547,
-      "selected_token_text": " In",
-      "selected_token_probability": 0.32884374,
-      "selected_token_rank": 0,
-      "top_k_token_ids": [547, 1204, 317, 2911, 4002],
-      "top_k_token_texts": [" In", " Under", " A", " Suddenly", " Eagerly"],
-      "top_k_probabilities": [0.32884374, 0.2412, 0.1895, 0.1401, 0.1003]
-    }
-  ]
+  "request_id": "a1b2c3...",
+  "stopped": true
 }
 ```
-- **Errors:** `400 Bad Request` (blank prompt), `422 Unprocessable Entity` (validation failure), `503 Service Unavailable` (model not loaded).
 
 ---
 
@@ -203,6 +187,6 @@ Returns the currently authenticated user's profile (`UserResponse`).
 | `PATCH /conversations/{id}` | `ConversationUpdateRequest` (`title`) | `ConversationSummary` (`200`) | Rename an owned conversation |
 | `DELETE /conversations/{id}` | — | Empty (`204 No Content`) | Delete conversation and cascade-delete all its messages |
 | `POST /conversations/{id}/messages` | `MessageCreateRequest` | `MessageResponse` (`201`) | Save a `"user"` or `"assistant"` message (with optional `generation_params` & `token_probabilities`) |
-| `POST /conversations/{id}/generate` | `GenerationRequest` | `GenerationResponse` (`200`) | Generate a story with GolpoGPT and automatically persist both the `"user"` prompt and `"assistant"` story (+ params & token probabilities) into the conversation |
+| `POST /conversations/{id}/generate` | `GenerationRequest` | NDJSON stream (`StreamStartEvent` → `StreamTokenEvent` → `StreamDoneEvent`) | Stream a story token-by-token (supports immediate stop) and auto-save prompt + complete/partial story (+ params & token probs) into SQLite |
 
 - **Common Errors:** `401 Unauthorized` (missing/invalid/revoked JWT), `404 Not Found` (conversation missing or owned by another user), `400` / `422` / `503` on generation errors.

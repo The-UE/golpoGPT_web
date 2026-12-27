@@ -76,6 +76,10 @@ class Settings:
             os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60")
         )
 
+        # Admin panel (SQLAdmin at /admin)
+        self.ADMIN_USERNAME: str = os.getenv("ADMIN_USERNAME", "admin")
+        self.ADMIN_PASSWORD: str = os.getenv("ADMIN_PASSWORD", "admin123")
+
     # Model paths
     @property
     def model_config_path(self) -> Path:

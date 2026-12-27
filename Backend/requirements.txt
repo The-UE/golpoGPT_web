@@ -10,3 +10,5 @@ pwdlib[argon2]>=0.2.0
 python-dotenv>=1.0.0
 python-multipart>=0.0.18
 numpy>=2.0.0
+sqladmin>=0.34.0
+itsdangerous>=2.2.0

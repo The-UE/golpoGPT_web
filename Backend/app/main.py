@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.admin import setup_admin
 from app.api.routes import authentication, conversations, generation, model_info
 from app.core.config import settings
 from app.core.logging_config import get_logger, setup_logging
@@ -48,3 +49,4 @@ app.include_router(model_info.router)
 app.include_router(generation.router)
 app.include_router(authentication.router)
 app.include_router(conversations.router)
+setup_admin(app)
