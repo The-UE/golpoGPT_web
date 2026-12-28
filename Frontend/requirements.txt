@@ -1,2 +1,2 @@
-streamlit>=1.48
-httpx
+streamlit>=1.68.0
+httpx>=0.28.0

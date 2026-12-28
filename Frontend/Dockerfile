@@ -2,6 +2,7 @@ FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    API_URL=http://backend:8000 \
     BACKEND_URL=http://backend:8000
 
 WORKDIR /app
@@ -11,9 +12,12 @@ RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt
 
 COPY .streamlit ./.streamlit
-COPY core ./core
+COPY assets ./assets
+COPY app_pages ./app_pages
 COPY components ./components
-COPY pages ./pages
+COPY services ./services
+COPY state ./state
+COPY utils ./utils
 COPY app.py .
 
 EXPOSE 8501

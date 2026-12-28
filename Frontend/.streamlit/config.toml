@@ -1,0 +1,45 @@
+[client]
+toolbarMode = "minimal"
+showSidebarNavigation = false
+
+[theme]
+base = "dark"
+primaryColor = "#FFB627"
+backgroundColor = "#0B0E17"
+secondaryBackgroundColor = "#121624"
+textColor = "#F5F1E8"
+borderColor = "#1C2233"
+linkColor = "#FFB627"
+codeBackgroundColor = "#121624"
+codeTextColor = "#F5F1E8"
+greenColor = "#4ADE9A"
+greenTextColor = "#4ADE9A"
+baseRadius = "12px"
+buttonRadius = "full"
+showSidebarBorder = false
+showWidgetBorder = false
+baseFontSize = 15
+font = "'Geist':https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap"
+headingFont = "'Baloo Da 2':https://fonts.googleapis.com/css2?family=Baloo+Da+2:wght@500;600;700&display=swap"
+codeFont = "'Geist Mono':https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&display=swap"
+paddingTop = "1rem"
+paddingBottom = "2rem"
+dataframeBorderColor = "#1C2233"
+dataframeHeaderBackgroundColor = "#0B0E17"
+dataframeHeaderTextColor = "#9AA0B4"
+chartCategoricalColors = ["#FFB627", "#4A5270", "#4ADE9A", "#C3E0FF", "#FFC9C3", "#B5EFEA", "#DBD3FF"]
+
+[theme.sidebar]
+backgroundColor = "#080A11"
+secondaryBackgroundColor = "#121624"
+textColor = "#F5F1E8"
+borderColor = "#1C2233"
+primaryColor = "#FFB627"
+linkColor = "#FFB627"
+codeBackgroundColor = "#121624"
+codeTextColor = "#F5F1E8"
+greenColor = "#4ADE9A"
+greenTextColor = "#4ADE9A"
+showWidgetBorder = false
+paddingTop = "0.75rem"
+paddingBottom = "0.75rem"
