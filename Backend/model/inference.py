@@ -163,84 +163,78 @@ class InferenceEngine:
 
 
     @torch.inference_mode()
-    def generate_text(self, prompt=None, topic=None, theme=None, style=None, story_start="",
-                    max_new_tokens=MAX_NEW_TOKENS, temperature=TEMPERATURE, top_k=TOP_K,
-                    seed=None, stop_on_eos=True, return_token_probs=False):
-
+    def generate_text_stream(self, prompt=None, topic=None, theme=None, style=None, story_start="",
+                             max_new_tokens=MAX_NEW_TOKENS, temperature=TEMPERATURE, top_k=TOP_K,
+                             seed=None, stop_on_eos=True, return_token_probs=False, stop_event=None):
+        """Yields one dict per generated token step and halts immediately when stop_event is set."""
         self.model.eval()
         self._set_seed(seed)
 
-        # ----Prompt -> token ids ----
         if prompt is None:
             prompt = self.build_prompt(topic=topic, theme=theme, style=style, story_start=story_start)
-        generated_ids = self.encode(prompt)  # shape (1, seq_len)
+        generated_ids = self.encode(prompt)
 
-        # ----Sampling config ----
         temperature = float(temperature)
-        top_k = self._effective_top_k(top_k)  # None means "use the full vocab"
-        token_log = []
+        top_k = self._effective_top_k(top_k)
+        pending_bytes = bytearray()  # buffers incomplete multi-byte UTF-8 (e.g. Bengali) across tokens
 
-        # ----Autoregressive loop ----
         for step in range(max_new_tokens):
+            if stop_event is not None and stop_event.is_set():
+                break
 
-            # Model only sees the last `context_len` tokens
             context_ids = generated_ids[:, -self.context_len:]
-
-            # Forward pass; keep only the logits for the next-token position
             logits, _ = self.model(context_ids)
-            next_token_logits = logits[:, -1, :].float()  # (1, vocab_size)
+            next_token_logits = logits[:, -1, :].float()
 
-            # Temperature scaling (skipped for greedy decoding, temperature = 0)
-            if temperature > 0:  next_token_logits = next_token_logits / temperature
-               
+            if temperature > 0:
+                next_token_logits = next_token_logits / temperature
 
-            # Crop to the top-k candidates, sorted from most to least likely
             vocab_size = next_token_logits.size(-1)
             k = vocab_size if top_k is None else min(top_k, vocab_size)
-            top_k_logits, top_k_ids = torch.topk(next_token_logits, k, dim=-1)  # both (1, k)
+            top_k_logits, top_k_ids = torch.topk(next_token_logits, k, dim=-1)
+            top_k_probs = torch.softmax(top_k_logits, dim=-1)
 
-            # Softmax over only the k kept logits -> probabilities sum to 1
-            top_k_probs = torch.softmax(top_k_logits, dim=-1)  # (1, k)
+            if temperature <= 0:
+                chosen_top_k_index = top_k_probs.argmax(dim=-1, keepdim=True)
+            else:
+                chosen_top_k_index = torch.multinomial(top_k_probs, num_samples=1)
 
-            # Choose a position inside the k candidates
-            if temperature <= 0: chosen_top_k_index = top_k_probs.argmax(dim=-1, keepdim=True)         # greedy: best candidate    
-            else:  chosen_top_k_index = torch.multinomial(top_k_probs, num_samples=1)    # choosen tokens index
-               
-
-            # Map the position back to the real vocab id
-            next_token = top_k_ids.gather(-1, chosen_top_k_index)  # (-1=last dim, choosed_idx)
+            next_token = top_k_ids.gather(-1, chosen_top_k_index)
             next_token_id = next_token.item()
             chosen_top_k_index_int = chosen_top_k_index.item()
- 
-            # Log this step (before the EOS check, so the stopping step is kept too)
+
+            step_log = None
             if return_token_probs:
-                top_k_list=top_k_ids[0].tolist()
-                token_log.append({
+                top_k_list = top_k_ids[0].tolist()
+                step_log = {
                     "step": step,
-
-                    # Text generated before selecting the next token
                     "context_text": self.decode(generated_ids, skip_eos=False),
-
-                    # Selected token
                     "selected_token_id": next_token_id,
                     "selected_token_text": self.decode([next_token_id], skip_eos=False),
                     "selected_token_probability": top_k_probs[0][chosen_top_k_index_int],
                     "selected_token_rank": chosen_top_k_index_int,
-
-                    # Top-k candidate information
                     "top_k_token_ids": top_k_list,
-                    "top_k_token_texts": [
-                        self.decode([token_id], skip_eos=False)
-                        for token_id in top_k_list
-                    ],
+                    "top_k_token_texts": [self.decode([tid], skip_eos=False) for tid in top_k_list],
                     "top_k_probabilities": top_k_probs[0].cpu(),
-                })
+                }
 
-            # Stop at the end-of-text token
-            if stop_on_eos and self.end_of_text_id is not None and next_token_id == self.end_of_text_id: break
-               
-            # Append the chosen token and continue
+            is_eos = bool(stop_on_eos and self.end_of_text_id is not None and next_token_id == self.end_of_text_id)
+            if is_eos:
+                flushed = pending_bytes.decode("utf-8", errors="replace") if pending_bytes else ""
+                pending_bytes.clear()
+                yield {"token_text": flushed, "is_eos": True, "token_prob": step_log}
+                break
+
             generated_ids = torch.cat([generated_ids, next_token], dim=1)
+            pending_bytes.extend(self.tokenizer.vocab[next_token_id])
+            try:
+                delta_text = pending_bytes.decode("utf-8")
+                pending_bytes.clear()
+            except UnicodeDecodeError:
+                delta_text = ""  # wait for next byte token to complete UTF-8 character
 
-        generated_text = self.decode(generated_ids)
-        return (generated_text, token_log) if return_token_probs else generated_text
+            yield {"token_text": delta_text, "is_eos": False, "token_prob": step_log}
+
+        # Flush any leftover partial UTF-8 bytes if stopped or max_new_tokens reached
+        if pending_bytes:
+            yield {"token_text": pending_bytes.decode("utf-8", errors="replace"), "is_eos": False, "token_prob": None}
