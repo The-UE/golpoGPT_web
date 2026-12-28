@@ -15,12 +15,10 @@ Unlike giant black-box chatbots, **GolpoGPT 24M** is a compact, transparent lang
 
 ## Live Links
 
-| Service | Link | What It Does |
+| Service | Hosted On | URL |
 |---|---|---|
-| **Web App (Try It Live)** | https://golpogptweb27.streamlit.app/ | Open on desktop or mobile to write stories & explore the AI |
-| **Live AI Backend (API)** | https://visitor26-golpogpt-backend.hf.space | Public FastAPI server running the 24.4M model |
-| **Hugging Face Space** | https://huggingface.co/spaces/Visitor26/GolpoGPT-backend | Hosted model status page & backend logs |
-| **API Health Check** | https://visitor26-golpogpt-backend.hf.space/health | Quick live status check (`OK`, device, load time) |
+| **Live App** | Streamlit Community Cloud | https://golpogptweb27.streamlit.app |
+| **Backend API** | Hugging Face Spaces | https://visitor26-golpogpt-backend.hf.space |
 
 ---
 
