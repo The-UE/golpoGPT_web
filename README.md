@@ -1,22 +1,19 @@
-# GolpoGPT Web
+# GolpoGPT Playground
 
-A full-stack web application serving **GolpoGPT** — a custom **24.44M-parameter GPT** story generation model with a custom byte-level BPE tokenizer (supporting English and Bengali Unicode), JWT + Argon2 user authentication, persistent conversation history, and step-by-step next-token probability inspection.
+A lightweight, stateless web playground for serving **GolpoGPT** — a custom **24.44M-parameter GPT** story generation model with a custom 8,192-vocab byte-level BPE tokenizer, live token streaming, instant generation stop, next-token probability charts, and BPE tokenizer inspection.
 
-Built with **FastAPI**, **PyTorch**, **SQLAlchemy (SQLite)**, **Streamlit**, and **Docker Compose**.
+No authentication, no user accounts, and no chat database — just open the app and interact with the model.
+
+Built with **FastAPI**, **PyTorch**, **Streamlit**, and **Docker Compose**.
 
 ---
 
-## Current Project Status
+## Pages
 
-Tracking against [development_phase.md](development_phase.md):
-
-- [x] **Model & Inference Engine:** Custom GPT architecture, BPE tokenizer, and trained 24.44M-param weights (`Backend/GPT/`, `Backend/weights/`)
-- [x] **Initial Docker Setup:** Multi-container `Backend` + `Frontend` Dockerfiles, CPU PyTorch layer caching, read-only weights mount, persistent SQLite volume, and healthchecks
-- [x] **Phase 1 — Backend Foundation & Inference API:** Config, structured logging, `ModelLoader`, `InferenceService`, `GenerationService`, Pydantic schemas, and `/health`, `/model/info`, `/generate` endpoints (with `return_token_probs=True`)
-- [x] **Phase 2 — Database Architecture:** SQLAlchemy 2.x + SQLite engine (`PRAGMA foreign_keys=ON`), `User` / `Conversation` / `Message` models (with JSON columns for `token_probabilities`), and owner-scoped CRUD
-- [x] **Phase 3 — Authentication & Conversation Management API:** Argon2id password hashing, JWT Bearer auth with `jti` logout revocation, `get_current_user` access control, `/auth/*`, and owner-scoped `/conversations/*` endpoints
-- [ ] **Phase 4 — Full Streamlit Frontend:** Auth pages, chat UI, history, settings, and interactive token probability visualizer *(next up)*
-- [ ] **Phase 5 — Final Tests & Deployment Polish:** DB/auth/API test suites and final end-to-end Docker verification
+1. **Chat (`pages/chat.py`):** Story Builder (`Topic`, `Theme`, `Style`, `Opening Line`) with quick presets, independent raw prompt chat, live streaming, unified **Stop** button, and **Continue** on any generated story.
+2. **Settings (`pages/settings.py`):** Shared sampling controls (`temperature`, `top_k`, `max_new_tokens`, `seed`, `stop_on_eos`, `return_token_probs`) plus live **Model Info** from `GET /model/info`.
+3. **Top-K Chart (`pages/predictions.py`):** Interactive `st.echarts_chart` horizontal bar chart and confidence-shaded token strip inspecting top-k candidate probabilities at every generation step.
+4. **Tokenizer (`pages/tokenizer.py`):** Inspect how GolpoGPT's real `BPETokenizer` encodes either a generated story or your own custom text (English, Bengali, and special tokens) via `POST /tokenize`.
 
 ---
 
@@ -26,40 +23,35 @@ Tracking against [development_phase.md](development_phase.md):
 GolpoGPT_Web/
 ├── Backend/
 │   ├── app/
-│   │   ├── api/
-│   │   │   ├── dependencies.py         # HTTPBearer JWT auth & get_current_user
-│   │   │   └── routes/
-│   │   │       ├── model_info.py       # GET /health, GET /model/info
-│   │   │       ├── generation.py       # POST /generate
-│   │   │       ├── authentication.py   # POST /auth/register, /login, /logout, GET /auth/me
-│   │   │       └── conversations.py    # CRUD /conversations, /messages, /{id}/generate
-│   │   ├── core/
-│   │   │   ├── config.py               # Central Settings loaded from .env
-│   │   │   ├── logging_config.py       # Structured stdout logging
-│   │   │   └── security.py             # Argon2id hashing, JWT tokens & logout revocation
-│   │   ├── database/
-│   │   │   ├── database.py             # SQLAlchemy engine, SessionLocal, init_db, get_db
-│   │   │   ├── models.py               # User, Conversation, Message ORM tables
-│   │   │   └── crud.py                 # Owner-scoped CRUD operations
-│   │   ├── schemas/                    # Pydantic v2 schemas (*_schema.py)
+│   │   ├── api/routes/
+│   │   │   ├── model_info.py           # GET /health, GET /model/info
+│   │   │   ├── generation.py           # POST /generate, POST /generate/stop/{request_id}
+│   │   │   └── tokenizer.py            # POST /tokenize
+│   │   ├── core/                       # config.py, logging_config.py
+│   │   ├── schemas/                    # Pydantic v2 schemas
 │   │   ├── services/                   # model_loader_service, inference_service, generation_service
-│   │   └── main.py                     # FastAPI entrypoint (lifespan, CORS, all 4 routers)
+│   │   └── main.py                     # FastAPI entrypoint
 │   ├── GPT/                            # Custom PyTorch GPT, BPE tokenizer & InferenceEngine
-│   ├── weights/                        # Local model weights & tokenizer JSONs (mounted into Docker)
-│   ├── tests/                          # Unit & integration tests (unittest)
+│   ├── weights/                        # Local model weights & tokenizer JSONs (mounted read-only)
+│   ├── tests/
 │   ├── Dockerfile
 │   └── requirements.txt
 ├── Frontend/
-│   ├── app.py                          # Streamlit starter UI (connects to FastAPI backend)
-│   ├── components/                     # Reusable Streamlit UI components (Phase 4)
-│   ├── pages/                          # Multipage UI views (Phase 4)
-│   ├── services/                       # Frontend API/auth clients (Phase 4)
+│   ├── .streamlit/config.toml          # Dark theme & headless server config
+│   ├── pages/
+│   │   ├── chat.py                     # Page 1: Story Chat
+│   │   ├── settings.py                 # Page 2: Settings & Model Info
+│   │   ├── predictions.py              # Page 3: Top-K Prediction Chart
+│   │   └── tokenizer.py                # Page 4: BPE Tokenizer Inspector
+│   ├── services/api.py                 # Thin HTTP client for FastAPI + NDJSON streaming
+│   ├── utils/state.py                  # Shared st.session_state defaults & payload helpers
+│   ├── tests/
+│   ├── app.py                          # Streamlit st.navigation entrypoint
 │   ├── Dockerfile
 │   └── requirements.txt
 ├── docs/
-│   ├── architecture.md                 # System, ML, DB, Auth & Docker architecture
-│   ├── api_documentation.md            # Full endpoint specs, JSON examples & error codes
-│   └── requirements.md                 # Functional/non-functional requirements & stack
+│   ├── api_documentation.md
+│   └── requirements.md
 ├── docker-compose.yml
 ├── development_phase.md
 └── .env.example
@@ -69,19 +61,19 @@ GolpoGPT_Web/
 
 ## Quick Start
 
-### Option 1: Run with Docker Compose (Recommended for Deployment)
-1. Copy `.env.example` to `.env` and set a strong random `SECRET_KEY`.
-2. Ensure **Docker Desktop** (Linux containers) is running and `Backend/weights/` contains the model files.
+### Option 1: Run with Docker Compose (Recommended for Hosting)
+1. Ensure `Backend/weights/` contains `golpo_gpt_weights.pt`, `model_config.json`, `merged_rules.json`, and `vocab.json`.
+2. *(Optional)* Copy `.env.example` to `.env` to customize ports or default generation parameters.
 3. Build and start both containers from the project root:
    ```powershell
    docker compose up --build
    ```
 4. Open in your browser:
-   - **Frontend (Streamlit):** http://localhost:8501
-   - **Backend Swagger UI:** http://localhost:8000/docs *(use the **Authorize** button with a JWT from `/auth/login`)*
+   - **Streamlit Playground:** http://localhost:8501
+   - **Swagger API Docs:** http://localhost:8000/docs
    - **Backend Health:** http://localhost:8000/health
 
-Stop containers (keeps SQLite data in the `golpogpt_db` volume):
+Stop containers:
 ```powershell
 docker compose down
 ```
@@ -106,15 +98,7 @@ cd D:\GolpoGPT_Web\Frontend
 
 ## Running Tests
 
-Run all implemented backend tests (tokenizer, GPT architecture, services, and real CUDA model integration):
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s Backend/tests -v
+.\.venv\Scripts\python.exe -m unittest discover -s Frontend/tests -v
 ```
-
----
-
-## Documentation
-- [Architecture Overview](docs/architecture.md)
-- [API Documentation](docs/api_documentation.md)
-- [Requirements & Prerequisites](docs/requirements.md)
-- [Development Roadmap](development_phase.md)

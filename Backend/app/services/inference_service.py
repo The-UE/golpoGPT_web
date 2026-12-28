@@ -64,6 +64,35 @@ class InferenceService:
         engine = self._loader.get_engine()
         return len(engine.tokenizer.encode(text))
 
+    def tokenize_text(self, text: str) -> dict[str, Any]:  # break text into BPE token metadata for inspector UI
+        engine = self._loader.get_engine()
+        tokenizer = engine.tokenizer
+        token_ids = tokenizer.encode(text) if text else []
+        special_ids = set(tokenizer.special_to_id.values())
+
+        tokens: list[dict[str, Any]] = []
+        for idx, tid in enumerate(token_ids):
+            raw_bytes = tokenizer.vocab[tid]
+            tokens.append({
+                "index": idx,
+                "token_id": int(tid),
+                "text": raw_bytes.decode("utf-8", errors="replace"),
+                "byte_hex": raw_bytes.hex(),
+                "byte_length": len(raw_bytes),
+                "is_special": tid in special_ids,
+            })
+
+        decoded_text = tokenizer.decode(token_ids) if token_ids else ""
+        return {
+            "text": text,
+            "decoded_text": decoded_text,
+            "token_count": len(tokens),
+            "char_count": len(text),
+            "byte_count": len(text.encode("utf-8")),
+            "vocab_size": int(engine.vocab_size),
+            "tokens": tokens,
+        }
+
     def generate_stream(self, prompt: str, max_new_tokens: int, temperature: float, top_k: Optional[int],
                         seed: Optional[int] = None, stop_on_eos: bool = True, return_token_probs: bool = False,
                         stop_event: Optional[threading.Event] = None) -> Iterator[dict[str, Any]]:  # yield 1 JSON-safe token dict per step

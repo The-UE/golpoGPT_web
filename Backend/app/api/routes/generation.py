@@ -2,7 +2,7 @@ import asyncio
 import json
 import threading
 import uuid
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncIterator, Iterator
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request, status
@@ -37,10 +37,11 @@ def _validate_stream_event(event: dict[str, Any]) -> dict[str, Any]:  # validate
     return event
 
 
-async def ndjson_stream_from_sync(http_request: Request, stop_event: threading.Event,
-                                  sync_gen: Iterator[dict[str, Any]],
-                                  on_event: Callable[[dict[str, Any]], None] | None = None,
-                                  on_finish: Callable[[], None] | None = None) -> AsyncIterator[str]:  # async NDJSON bridge with instant disconnect stop
+async def ndjson_stream_from_sync(
+    http_request: Request,
+    stop_event: threading.Event,
+    sync_gen: Iterator[dict[str, Any]],
+) -> AsyncIterator[str]:  # async NDJSON bridge with instant disconnect stop
     try:
         while True:
             if await http_request.is_disconnected():
@@ -52,9 +53,6 @@ async def ndjson_stream_from_sync(http_request: Request, stop_event: threading.E
                 break
 
             validated = _validate_stream_event(event)
-            if on_event is not None:
-                on_event(validated)
-
             yield json.dumps(validated, ensure_ascii=False) + "\n"
     except asyncio.CancelledError:
         stop_event.set()
@@ -62,8 +60,6 @@ async def ndjson_stream_from_sync(http_request: Request, stop_event: threading.E
     finally:
         stop_event.set()  # immediately halts PyTorch loop on disconnect/error
         sync_gen.close()
-        if on_finish is not None:
-            on_finish()
 
 
 @router.post("/generate")
@@ -72,11 +68,19 @@ async def generate_story(request: GenerationRequest, http_request: Request) -> S
     stop_event = threading.Event()
 
     sync_gen = generation_service.stream_story(
-        prompt=request.prompt, topic=request.topic, theme=request.theme, style=request.style,
-        story_start=request.story_start, max_new_tokens=request.max_new_tokens,
-        temperature=request.temperature, top_k=request.top_k, seed=request.seed,
-        stop_on_eos=request.stop_on_eos, return_token_probs=request.return_token_probs,
-        stop_event=stop_event, request_id=request_id,
+        prompt=request.prompt,
+        topic=request.topic,
+        theme=request.theme,
+        style=request.style,
+        story_start=request.story_start,
+        max_new_tokens=request.max_new_tokens,
+        temperature=request.temperature,
+        top_k=request.top_k,
+        seed=request.seed,
+        stop_on_eos=request.stop_on_eos,
+        return_token_probs=request.return_token_probs,
+        stop_event=stop_event,
+        request_id=request_id,
     )
 
     try:
@@ -94,10 +98,15 @@ async def generate_story(request: GenerationRequest, http_request: Request) -> S
         async for line in ndjson_stream_from_sync(http_request, stop_event, sync_gen):
             yield line
 
-    return StreamingResponse(body(), media_type="application/x-ndjson", headers={"X-Request-Id": request_id})
+    return StreamingResponse(
+        body(),
+        media_type="application/x-ndjson",
+        headers={"X-Request-Id": request_id},
+    )
 
 
 @router.post("/generate/stop/{request_id}", response_model=StopGenerationResponse)
 def stop_generation(request_id: str) -> StopGenerationResponse:  # POST /generate/stop/{request_id} (explicit immediate stop)
     stopped = generation_service.stop_generation(request_id)
     return StopGenerationResponse(request_id=request_id, stopped=stopped)
+
