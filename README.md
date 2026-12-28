@@ -10,7 +10,7 @@ Built with **FastAPI**, **PyTorch**, **SQLAlchemy (SQLite)**, **Streamlit**, and
 
 Tracking against [development_phase.md](development_phase.md):
 
-- [x] **Model & Inference Engine:** Custom GPT architecture, BPE tokenizer, and trained 24.44M-param weights (`Backend/model/`, `Backend/weights/`)
+- [x] **Model & Inference Engine:** Custom GPT architecture, BPE tokenizer, and trained 24.44M-param weights (`Backend/GPT/`, `Backend/weights/`)
 - [x] **Initial Docker Setup:** Multi-container `Backend` + `Frontend` Dockerfiles, CPU PyTorch layer caching, read-only weights mount, persistent SQLite volume, and healthchecks
 - [x] **Phase 1 — Backend Foundation & Inference API:** Config, structured logging, `ModelLoader`, `InferenceService`, `GenerationService`, Pydantic schemas, and `/health`, `/model/info`, `/generate` endpoints (with `return_token_probs=True`)
 - [x] **Phase 2 — Database Architecture:** SQLAlchemy 2.x + SQLite engine (`PRAGMA foreign_keys=ON`), `User` / `Conversation` / `Message` models (with JSON columns for `token_probabilities`), and owner-scoped CRUD
@@ -44,7 +44,7 @@ GolpoGPT_Web/
 │   │   ├── schemas/                    # Pydantic v2 schemas (*_schema.py)
 │   │   ├── services/                   # model_loader_service, inference_service, generation_service
 │   │   └── main.py                     # FastAPI entrypoint (lifespan, CORS, all 4 routers)
-│   ├── model/                          # Custom PyTorch GPT, BPE tokenizer & InferenceEngine
+│   ├── GPT/                            # Custom PyTorch GPT, BPE tokenizer & InferenceEngine
 │   ├── weights/                        # Local model weights & tokenizer JSONs (mounted into Docker)
 │   ├── tests/                          # Unit & integration tests (unittest)
 │   ├── Dockerfile

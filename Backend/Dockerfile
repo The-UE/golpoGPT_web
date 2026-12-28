@@ -19,7 +19,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # 6. Copy backend app and custom GPT model code
 COPY app ./app
-COPY model ./model
+COPY GPT ./GPT
 
 # 7. Create directory for the SQLite database volume mount
 RUN mkdir -p /app/data

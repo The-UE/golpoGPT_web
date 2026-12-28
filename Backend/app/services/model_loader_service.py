@@ -3,7 +3,7 @@ from typing import Any,Optional
 
 from app.core.config import settings
 from app.core.logging_config import get_logger
-from model.inference import InferenceEngine
+from GPT.inference import InferenceEngine
 
 logger=get_logger(__name__)
 
