@@ -248,8 +248,8 @@ def build_generation_payload(
 ) -> dict[str, Any]:
     """Construct a valid GenerationRequest body matching Backend's schema."""
     payload: dict[str, Any] = {
-        "max_new_tokens": int(settings.get("max_new_tokens", 250)),
-        "temperature": float(settings.get("temperature", 0.8)),
+        "max_new_tokens": int(settings.get("max_new_tokens", 412)),
+        "temperature": float(settings.get("temperature", 0.3)),
         "top_k": int(settings.get("top_k", 50)),
         "seed": settings.get("seed"),
         "stop_on_eos": bool(settings.get("stop_on_eos", True)),

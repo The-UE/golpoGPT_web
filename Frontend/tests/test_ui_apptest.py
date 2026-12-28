@@ -275,8 +275,8 @@ class TestStreamlitScreens(unittest.TestCase):
             self.assertTrue(any("whole number" in c.value for c in at.caption))
 
             at.button(key="settings_reset_btn").click().run()
-            self.assertEqual(at.session_state["settings"]["max_new_tokens"], 250)
-            self.assertEqual(at.session_state["settings"]["temperature"], 0.8)
+            self.assertEqual(at.session_state["settings"]["max_new_tokens"], 412)
+            self.assertEqual(at.session_state["settings"]["temperature"], 0.3)
             self.assertEqual(at.session_state["settings"]["top_k"], 50)
 
 

@@ -10,8 +10,8 @@ import streamlit as st
 from utils.formatting import make_story_title
 
 DEFAULT_SETTINGS: dict[str, Any] = {
-    "temperature": 0.8,
-    "max_new_tokens": 250,
+    "temperature": 0.3,
+    "max_new_tokens": 412,
     "top_k": 50,
     "seed": None,
     "seed_text": "",

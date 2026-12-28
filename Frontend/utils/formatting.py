@@ -117,11 +117,11 @@ def format_temperature_compact(temperature: float) -> str:
 
 
 def format_settings_summary(settings: dict[str, Any]) -> str:
-    """Format compact settings pill text, e.g. '0.8 · K50 · 250'."""
-    temp_str = format_temperature_compact(float(settings.get("temperature", 0.8)))
+    """Format compact settings pill text, e.g. '0.3 · K50 · 412'."""
+    temp_str = format_temperature_compact(float(settings.get("temperature", 0.3)))
     top_k = int(settings.get("top_k", 50))
     top_k_str = "KAll" if top_k == 0 else f"K{top_k}"
-    max_tokens = int(settings.get("max_new_tokens", 250))
+    max_tokens = int(settings.get("max_new_tokens", 412))
     return f"{temp_str} · {top_k_str} · {max_tokens}"
 
 
