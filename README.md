@@ -7,8 +7,6 @@
 
 **Write short stories with a custom AI built from scratch — and look inside its brain as it chooses every single word.**
 
-Unlike giant black-box chatbots, **GolpoGPT 24M** is a compact, transparent language model designed so anyone — students, writers, curious learners, or engineers — can watch an AI write word by word, stop it mid-sentence, inspect how it breaks sentences into pieces, and replay the **Top 10 word choices** it considered at every step.
-
 > **No sign-up. No login. No data saved.** Just open the app and start creating. Your stories stay only in your current browser tab (`This session`) and disappear automatically when you refresh.
 
 ---
@@ -20,9 +18,10 @@ Unlike giant black-box chatbots, **GolpoGPT 24M** is a compact, transparent lang
 | **Live App** | Streamlit Community Cloud | https://golpogptweb27.streamlit.app |
 | **Backend API** | Hugging Face Spaces | https://visitor26-golpogpt-backend.hf.space |
 
----
+<br>
+<br>
 
-## What You Can Do With GolpoGPT
+# What You Can Do With GolpoGPT
 
 ### 1. Start a Story Two Ways (`Story`)
 Pick how you want to begin:
