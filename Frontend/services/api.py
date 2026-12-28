@@ -28,15 +28,35 @@ class ApiError(Exception):
         self.detail = detail
 
 
+def _read_streamlit_secret(key: str) -> str | None:
+    """Safely read a top-level key from st.secrets (e.g., Streamlit Community Cloud)."""
+    try:
+        import streamlit as st
+
+        val = st.secrets.get(key)
+        if val is not None:
+            text = str(val).strip()
+            return text or None
+    except Exception:
+        return None
+    return None
+
+
 def get_base_url() -> str:
-    """Resolve backend base URL from API_URL, falling back to BACKEND_URL or localhost."""
-    raw = os.getenv("API_URL") or os.getenv("BACKEND_URL") or DEFAULT_BASE_URL
+    """Resolve backend base URL from env or st.secrets (API_URL -> BACKEND_URL -> localhost)."""
+    raw = (
+        os.getenv("API_URL")
+        or os.getenv("BACKEND_URL")
+        or _read_streamlit_secret("API_URL")
+        or _read_streamlit_secret("BACKEND_URL")
+        or DEFAULT_BASE_URL
+    )
     return raw.strip().rstrip("/") or DEFAULT_BASE_URL
 
 
 def _make_client(timeout: httpx.Timeout | float) -> httpx.Client:
-    """Create an httpx.Client that bypasses system proxy vars for direct API access."""
-    return httpx.Client(timeout=timeout, trust_env=False)
+    """Create an httpx.Client that bypasses local proxy vars and follows HTTPS redirects."""
+    return httpx.Client(timeout=timeout, trust_env=False, follow_redirects=True)
 
 
 def _format_detail(raw_detail: Any) -> str | None:
@@ -112,7 +132,7 @@ def get_health(
     """GET /health — server health and model load status."""
     url = f"{(base_url or get_base_url()).rstrip('/')}/health"
     owns_client = client is None
-    http_client = client or _make_client(httpx.Timeout(connect=2.5, read=3.0, write=3.0, pool=3.0))
+    http_client = client or _make_client(httpx.Timeout(connect=5.0, read=10.0, write=5.0, pool=5.0))
     try:
         response = http_client.get(url)
         if response.status_code >= 400:
@@ -137,7 +157,7 @@ def get_model_info(
     """GET /model/info — loaded model metadata and transformer hyperparameters."""
     url = f"{(base_url or get_base_url()).rstrip('/')}/model/info"
     owns_client = client is None
-    http_client = client or _make_client(httpx.Timeout(connect=3.0, read=5.0, write=5.0, pool=5.0))
+    http_client = client or _make_client(httpx.Timeout(connect=5.0, read=15.0, write=5.0, pool=5.0))
     try:
         response = http_client.get(url)
         if response.status_code >= 400:
@@ -163,7 +183,7 @@ def tokenize_text(
     """POST /tokenize — encode text with GolpoGPT's byte-level BPE tokenizer."""
     url = f"{(base_url or get_base_url()).rstrip('/')}/tokenize"
     owns_client = client is None
-    http_client = client or _make_client(httpx.Timeout(connect=3.0, read=10.0, write=10.0, pool=5.0))
+    http_client = client or _make_client(httpx.Timeout(connect=5.0, read=15.0, write=10.0, pool=5.0))
     try:
         response = http_client.post(url, json={"text": text})
         if response.status_code >= 400:
@@ -261,7 +281,7 @@ def stream_generate(
     """POST /generate — stream parsed NDJSON events (`start`, `token`, `done`)."""
     url = f"{(base_url or get_base_url()).rstrip('/')}/generate"
     owns_client = client is None
-    http_client = client or _make_client(httpx.Timeout(connect=5.0, read=120.0, write=10.0, pool=5.0))
+    http_client = client or _make_client(httpx.Timeout(connect=10.0, read=180.0, write=10.0, pool=5.0))
     seen_request_id: str | None = None
 
     try:
