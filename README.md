@@ -1,6 +1,6 @@
 # GolpoGPT 24M — Interactive AI Story Playground
 
-[![Try Live App](https://img.shields.io/badge/Try%20Live%20App-golpogptweb27.streamlit.app-FFB627?style=for-the-badge&logo=streamlit&logoColor=14213D)](https://golpogptweb27.streamlit.app/)
+[![Try Live App](https://img.shields.io/badge/Try%20Live%20App-golpogptweb.streamlit.app-FFB627?style=for-the-badge&logo=streamlit&logoColor=14213D)](https://golpogptweb27.streamlit.app/)
 [![Live Backend](https://img.shields.io/badge/Backend%20API-Hugging%20Face%20Spaces-4ADE9A?style=for-the-badge&logo=huggingface&logoColor=14213D)](https://huggingface.co/spaces/Visitor26/GolpoGPT-backend)
 [![PyTorch](https://img.shields.io/badge/AI%20Engine-Custom%2024.4M%20GPT-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
@@ -15,7 +15,7 @@
 
 | Service | Hosted On | URL |
 |---|---|---|
-| **Live App** | Streamlit Community Cloud | https://golpogptweb27.streamlit.app |
+| **Live App** | Streamlit Community Cloud | https://golpogptweb.streamlit.app |
 | **Backend API** | Hugging Face Spaces | https://visitor26-golpogpt-backend.hf.space |
 
 <br>
